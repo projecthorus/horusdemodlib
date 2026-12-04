@@ -358,7 +358,7 @@ ozimux_port = 55683
     @patch("horusdemodlib.sondehubamateur.requests.put", return_value=mockRequestPut())
     @patch("horusdemodlib.utils.datetime.datetime", wraps=datetime.datetime)
     @patch("horusdemodlib.sondehubamateur.telem_to_sondehub", wraps=telem_to_sondehub)
-    def test_via_sondehub(self, to_sondehub, dt, sondehub, args, input_queue_mock ):
+    def test_via_nohub(self, to_sondehub, dt, sondehub, args, input_queue_mock ):
         from .decoder import HORUS_ASN
         from .checksums import add_packet_crc
         dt.now.side_effect = [

@@ -9,7 +9,7 @@ jobs:
     build:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v3 
+            - uses: actions/checkout@v7 
             - name: Install deps
               working-directory: horusbinaryv3
               run: |
@@ -22,7 +22,7 @@ jobs:
                   marimo export html-wasm ExampleMarimoNotebook.py -o pages --mode run
 
             - name: 📦 Upload Pages Artifact
-              uses: actions/upload-pages-artifact@v3
+              uses: actions/upload-pages-artifact@v5
               with:
                   path: horusbinaryv3/pages
 
@@ -40,6 +40,6 @@ jobs:
         steps:
             - name: 🌐 Deploy to GitHub Pages
               id: deployment
-              uses: actions/deploy-pages@v4
+              uses: actions/deploy-pages@v5
               with:
                   artifact_name: github-pages
