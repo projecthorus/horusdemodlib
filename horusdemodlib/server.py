@@ -1,14 +1,12 @@
 import _horus_api_cffi
-import audioop
+# import audioop
 import logging
 import sys
-from enum import Enum
-import os
-import logging
-from .decoder import decode_packet, hex_to_bytes
+# from enum import Enum
+# import os
+from .decoder import decode_packet, parse_ukhas_string
 import horusdemodlib
 import argparse
-import sys
 import json
 from .demod import Mode, Frame, HorusLib
 import socket 
@@ -19,7 +17,6 @@ import time
 from .payloads import init_custom_field_list, init_payload_id_list
 from .sondehubamateur import *
 from .uploader import read_config
-from .decoder import decode_packet, parse_ukhas_string
 import multiprocessing
 import queue
 import signal
