@@ -57,6 +57,9 @@ def send_payload_summary(telemetry, port=55672, comment="HorusDemodLib"):
         if 'speed' in telemetry:
             packet['speed'] = telemetry['speed']
 
+        if 'via' in telemetry:
+            packet['via'] = telemetry['via']
+
         # Add in any field names from the custom field section
         if "custom_field_names" in telemetry:
             for _custom_field_name in telemetry["custom_field_names"]:
