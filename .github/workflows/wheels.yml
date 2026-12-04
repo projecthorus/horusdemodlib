@@ -37,11 +37,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - name: Set up QEMU
-        if: runner.os == 'Linux'
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: all
       - run: |
           echo '[build]' > setup.cfg
           echo 'compiler = mingw32' >> setup.cfg
@@ -53,7 +48,8 @@ jobs:
         uses: pypa/cibuildwheel@v4.3.5
         env:
           CIBW_SKIP: cp38-* pp* *-win32 cp314t-*
-          CIBW_ARCHS_LINUX: ${{ runner.arch == 'X64' && 'auto armv7l' || 'auto' }}
+          # GitHub's arm runners execute armv7l natively, so no QEMU is needed
+          CIBW_ARCHS_LINUX: ${{ runner.arch == 'ARM64' && 'auto armv7l' || 'auto' }}
           CIBW_TEST_COMMAND: python3 -m unittest discover -t {project} -s horusdemodlib -p "*.py"
       - uses: actions/upload-artifact@v7
         with:
