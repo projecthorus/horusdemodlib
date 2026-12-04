@@ -35,11 +35,13 @@ class HorusTCPInstance:
     def __init__(self,
              connection,
              decoded,
+             address=None,
              ):
         
 
         self.h = None
         self.connection = connection
+        self.address = address
         self.freq_hz = None
         self.freq_target_hz = None
         self.demod_stats = None
@@ -175,7 +177,7 @@ class HorusTCPInstance:
 
                     if (_decoded['callsign'] == "UNKNOWN_PAYLOAD_ID"):
                         # We haven't seen this payload ID. Our payload ID list might be out of date.
-                        if time.time() > next_download_time:
+                        if time.time() > self.next_download_time:
                             logging.info("Observed unknown Payload ID, attempting to re-download lists.")
                             
                             # Download lists.
@@ -183,7 +185,7 @@ class HorusTCPInstance:
                             horusdemodlib.payloads.HORUS_CUSTOM_FIELDS = init_custom_field_list(filename="custom_field_list.json")
                             
                             # Update next_download_time so we don't re-attempt to download with every new packet.
-                            next_download_time = time.time() + self.min_download_time
+                            self.next_download_time = time.time() + self.min_download_time
 
                             # Re-attempt to decode the packet.
                             _decoded = decode_packet(frame.data)
@@ -225,6 +227,7 @@ def worker(s,decoded,log_level):
     READ_WRITE = READ_ONLY | select.POLLOUT
 
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
     poller = select.poll()
     poller.register(s, READ_ONLY)
 
@@ -233,48 +236,52 @@ def worker(s,decoded,log_level):
         format="%(asctime)s %(levelname)s: %(message)s", level=log_level
     )
     logging.info("Worker started.")
+
+    def drop(fd, p):
+        poller.unregister(p.connection)
+        p.close()
+        del fd_to_socket[fd]
+
     while 1:
         events = poller.poll()
         for fd, flag in events: 
             p = fd_to_socket[fd]
-            if flag & (select.POLLIN | select.POLLPRI):
-
-                if p is s: # server
+            if p is s:
+                if flag & (select.POLLIN | select.POLLPRI):
                     try:
                         connection, client_address = p.accept()
                     except (BlockingIOError, InterruptedError):
                         continue
                     logging.info(f"New client connected: {client_address}")
                     connection.setblocking(0)
-                    fd_to_socket[ connection.fileno() ] = HorusTCPInstance(connection=connection, decoded=decoded)
+                    fd_to_socket[ connection.fileno() ] = HorusTCPInstance(connection=connection, decoded=decoded, address=client_address)
                     poller.register(connection, READ_ONLY)
-                else:
-                    if p.h:
-                       data = p.connection.recv(p.h.read_bytes_required)
-                    else:
-                        data = p.connection.recv(8192) # we don't have a demod client yet, so we are probably expecting config json
-                        try:
-                            p.configure(data)
-                            continue
-                        except:
-                            logging.error(f"Error trying to configure horus: {traceback.format_exc()}")
-                            poller.unregister(p.connection)
-                            p.close()
-                            del fd_to_socket[fd]
-                    if data:
-                        try:
-                            p.write(data)
-                        except:
-                            logging.error(f"Error trying to process audio: {traceback.format_exc()}")
-                            poller.unregister(p.connection)
-                            p.close()
-                            del fd_to_socket[fd]
-                    else:
-                        logging.info(f"Connection with {client_address} lost")
-                        # Stop listening for input on the connection
-                        poller.unregister(p.connection)
-                        p.close()
-                        del fd_to_socket[fd]
+                continue
+
+            try:
+                data = p.connection.recv(p.h.read_bytes_required if p.h else 8192)
+            except (BlockingIOError, InterruptedError):
+                continue
+            except OSError as e:
+                logging.info(f"Connection with {p.address} lost: {e}")
+                drop(fd, p)
+                continue
+
+            if not data:
+                logging.info(f"Connection with {p.address} lost")
+                drop(fd, p)
+            elif p.h:
+                try:
+                    p.write(data)
+                except:
+                    logging.error(f"Error trying to process audio: {traceback.format_exc()}")
+                    drop(fd, p)
+            else:
+                try:
+                    p.configure(data)
+                except:
+                    logging.error(f"Error trying to configure horus: {traceback.format_exc()}")
+                    drop(fd, p)
 
 
 def main():
@@ -363,7 +370,10 @@ def main():
 
     pool = multiprocessing.Pool(processes=multiprocessing.cpu_count(),initializer=worker, initargs=[s, decoded, log_level])
 
-    
+    def _handle_sigterm(signum, frame):
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
     try:
         while True:
 
@@ -381,7 +391,16 @@ def main():
             except queue.Empty:
                 pass
     except KeyboardInterrupt:
+        logging.info("Shutting down...")
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         sondehub_uploader.close()
+        pool.terminate()
+        pool.join()
+        s.close()
+        if _logfile:
+            _logfile.close()
+        logging.info("Shutdown complete.")
 
 
 
