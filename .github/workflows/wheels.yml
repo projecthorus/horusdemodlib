@@ -47,7 +47,7 @@ jobs:
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.3.5
         env:
-          CIBW_SKIP: cp38-* pp* *-win32 cp314t-*
+          CIBW_SKIP: "*-win32"
           # GitHub's arm runners execute armv7l natively, so no QEMU is needed
           CIBW_ARCHS_LINUX: ${{ runner.arch == 'ARM64' && 'auto armv7l' || 'auto' }}
           CIBW_TEST_COMMAND: python3 -m unittest discover -t {project} -s horusdemodlib -p "*.py"
